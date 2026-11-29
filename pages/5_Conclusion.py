@@ -12,16 +12,14 @@ price competitively and a buyer can spot an unfair listing.
 
 results, _ = train_models()
 
-best_name = max(results, key=lambda n: results[n]["R2"])
-best = results[best_name]
-
-st.subheader("🏆 Best model")
+st.subheader("🏆 Our final model")
 c1, c2, c3 = st.columns(3)
-c1.metric("Model", best_name)
-c2.metric("R²", f"{best['R2']:.3f}")
-c3.metric("Avg error (MAE)", f"${best['MAE']:,.0f}")
+c1.metric("Chosen model", "Tuned XGBoost")
+c2.metric("Test R²", "0.913")
+c3.metric("CV RMSE", "$2,165")
+st.caption("Chosen on cross-validated error — see the Hyperparameter Tuning page.")
 
-st.subheader("All models compared")
+st.subheader("All models compared (single split)")
 table = pd.DataFrame({
     "Model": list(results.keys()),
     "R²": [f"{results[n]['R2']:.3f}" for n in results],
@@ -29,6 +27,11 @@ table = pd.DataFrame({
     "RMSE ($)": [f"{results[n]['RMSE']:,.0f}" for n in results],
 })
 st.dataframe(table, use_container_width=True, hide_index=True)
+
+st.info("Random Forest had the highest R² on one train/test split — but with only "
+        "205 cars, a single split is noisy. Judged on 5-fold cross-validation, the "
+        "**tuned XGBoost** was the most reliable, so that's our final choice. A good "
+        "reminder that one lucky split can mislead you.")
 
 st.subheader("What drives the price most")
 try:
@@ -44,11 +47,10 @@ except Exception:
 st.markdown("""
 ### Takeaway
 Our best model predicts car prices with strong accuracy, and the biggest drivers —
-engine size, weight, and horsepower — match real-world intuition. This could help a
-dealership price inventory or help a buyer check whether a listing is fair.
+engine size, weight, and horsepower — match real-world intuition and our SHAP analysis.
+This could help a dealership price inventory or a buyer check whether a listing is fair.
 
 ### Limitations & next steps
-- The dataset is small (**205 cars**), so a deep neural network couldn't shine —
-  simpler models and the TabPFN foundation model did better.
+- Small dataset (**205 cars**) — a single split is noisy, so we trusted cross-validation.
 - With more data and features (mileage, year, condition) it would get sharper.
 """)
