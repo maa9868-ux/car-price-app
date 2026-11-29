@@ -51,6 +51,4 @@ dealership price inventory or help a buyer check whether a listing is fair.
 - The dataset is small (**205 cars**), so a deep neural network couldn't shine —
   simpler models and the TabPFN foundation model did better.
 - With more data and features (mileage, year, condition) it would get sharper.
-
-*The full app is deployed live on Streamlit — anyone can open it from the link.*
 """)
