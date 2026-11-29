@@ -150,40 +150,24 @@ st.subheader("🎯 Tuning")
 tab1, tab2 = st.tabs(["Random Forest", "XGBoost"])
 
 with tab1:
-    with st.expander("Tuning params code"):
-        st.code('''
-param_grid = {
-    "n_estimators": [100, 300],
-    "max_depth": [None, 5, 10],
-    "min_samples_leaf": [1, 2, 4],
-}
-grid = GridSearchCV(rf, param_grid, scoring="neg_root_mean_squared_error", cv=5)
-grid.fit(X_train, y_train)
-''')
     best_leaf = int(grid_results.iloc[0]["min_samples_leaf"])
     heat = grid_results[grid_results["min_samples_leaf"] == best_leaf].copy()
     heat["max_depth"] = heat["max_depth"].astype(str).replace("0", "None")
     heat = heat.pivot(index="max_depth", columns="n_estimators", values="cv_rmse")
-    fig = px.imshow(heat.round(0), text_auto=",.0f", color_continuous_scale="RdYlGn_r", aspect="auto",
+    heat = heat.reindex([d for d in ["5", "10", "None"] if d in heat.index])
+    heat.columns = heat.columns.astype(str)
+    fig = px.imshow(heat.round(0), x=list(heat.columns), y=list(heat.index), text_auto=",.0f",
+                    color_continuous_scale="RdYlGn_r", aspect="auto",
+                    labels={"x": "n_estimators", "y": "max_depth", "color": "CV RMSE ($)"},
                     title=f"CV RMSE ($), min_samples_leaf = {best_leaf}")
+    fig.update_xaxes(type="category")
+    fig.update_yaxes(type="category")
     st.plotly_chart(fig, width="stretch")
     st.write("Best params: ")
-    st.json(summary["rf_params"])
+    st.json({k: ("None" if v is None else v) for k, v in summary["rf_params"].items()})
     st.success(f"RMSE: ${summary['rf_cv_rmse']:,.0f} (default: ${untuned['Random Forest']:,.0f}).")
 
 with tab2:
-    with st.expander("Tuning params code"):
-        st.code('''
-param_dist = {
-    "n_estimators": [100, 200, 300, 500, 800],
-    "max_depth": [2, 3, 4, 5, 6],
-    "learning_rate": loguniform(0.005, 0.3),
-    "subsample": [0.7, 0.85, 1.0],
-    "colsample_bytree": [0.6, 0.8, 1.0],
-}
-search = RandomizedSearchCV(xgb, param_dist, n_iter=30, scoring="neg_root_mean_squared_error", cv=5)
-search.fit(X_train, y_train)
-''')
     fig = px.scatter(random_results, x="learning_rate", y="cv_rmse", color="max_depth",
                      size="n_estimators", log_x=True, title="CV RMSE ($) of each trial")
     st.plotly_chart(fig, width="stretch")
