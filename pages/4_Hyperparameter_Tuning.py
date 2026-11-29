@@ -19,7 +19,7 @@ from utils.data import load_data
 WANDB_PROJECT = "car-price-tuning"
 RANDOM_STATE = 42
 
-st.title("⚙️ Hyperparameter Tuning (W&B)")
+st.title("⚙️ Hyperparameter Tuning")
 st.markdown("---")
 
 
@@ -113,7 +113,7 @@ def run_tuning():
     return baseline, grid_results, random_results, summary
 
 
-with st.spinner("Running the tuning experiments..."):
+with st.spinner("Running tuning..."):
     baseline, grid_results, random_results, summary = run_tuning()
 untuned = baseline.set_index("model")["cv_rmse"]
 
@@ -139,12 +139,11 @@ def log_to_wandb():
 
 
 st.subheader("🎯 Baseline")
-st.write("Cross-validated error (5 folds) of each model with default settings.")
 fig = px.bar(baseline.sort_values("cv_rmse", ascending=False), x="cv_rmse", y="model",
              orientation="h", text_auto=",.0f")
 fig.update_layout(xaxis_title="CV RMSE ($)", yaxis_title="")
 st.plotly_chart(fig, width="stretch")
-st.success(f"Before tuning, {baseline.iloc[0]['model']} has the lowest error (${baseline.iloc[0]['cv_rmse']:,.0f}).")
+st.success(f"Best before tuning: {baseline.iloc[0]['model']} (RMSE ${baseline.iloc[0]['cv_rmse']:,.0f}).")
 
 st.subheader(" ")
 st.subheader("🎯 Tuning")
@@ -170,7 +169,7 @@ grid.fit(X_train, y_train)
     st.plotly_chart(fig, width="stretch")
     st.write("Best params: ")
     st.json(summary["rf_params"])
-    st.success(f"Tuned Random Forest: ${summary['rf_cv_rmse']:,.0f} vs ${untuned['Random Forest']:,.0f} with default settings.")
+    st.success(f"RMSE: ${summary['rf_cv_rmse']:,.0f} (default: ${untuned['Random Forest']:,.0f}).")
 
 with tab2:
     with st.expander("Tuning params code"):
@@ -190,22 +189,20 @@ search.fit(X_train, y_train)
     st.plotly_chart(fig, width="stretch")
     st.write("Best params: ")
     st.json({k: round(v, 4) if isinstance(v, float) else v for k, v in summary["xgb_params"].items()})
-    st.success(f"Tuned XGBoost: ${summary['xgb_cv_rmse']:,.0f} vs ${untuned['XGBoost']:,.0f} with default settings.")
+    st.success(f"RMSE: ${summary['xgb_cv_rmse']:,.0f} (default: ${untuned['XGBoost']:,.0f}).")
 
-st.subheader(" ")
-st.subheader("🎯 Experiment tracking")
 try:
     has_key = "WANDB_API_KEY" in st.secrets
 except Exception:
     has_key = False
 if has_key:
-    if st.button("Log experiments to Weights & Biases"):
-        with st.spinner("Logging to W&B..."):
+    st.subheader(" ")
+    st.subheader("🎯 Experiment tracking")
+    if st.button("Log experiments"):
+        with st.spinner("Logging..."):
             st.session_state["wandb_url"] = log_to_wandb()
     if "wandb_url" in st.session_state:
-        st.link_button("Open W&B dashboard", st.session_state["wandb_url"])
-else:
-    st.write("Add `WANDB_API_KEY` to the app secrets to log the experiments to Weights & Biases.")
+        st.link_button("Open dashboard", st.session_state["wandb_url"])
 
 st.subheader(" ")
 st.subheader("🎯 Best model")
@@ -213,7 +210,4 @@ c1, c2, c3 = st.columns(3)
 c1.metric("Model", f"Tuned {summary['best_model']}")
 c2.metric("Test R²", f"{summary['test_r2']:.3f}")
 c3.metric("Test RMSE", f"${summary['test_rmse']:,.0f}")
-st.success(
-    f"The tuned {summary['best_model']} has the lowest cross-validated error "
-    f"(${summary['best_cv_rmse']:,.0f}) and is selected as the best model."
-)
+st.success(f"Selected model: tuned {summary['best_model']} (CV RMSE ${summary['best_cv_rmse']:,.0f}).")
