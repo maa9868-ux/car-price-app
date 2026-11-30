@@ -62,7 +62,7 @@ def run_tuning():
             "model__max_depth": [None, 5, 10],
             "model__min_samples_leaf": [1, 2, 4],
         },
-        scoring="neg_root_mean_squared_error", cv=cv, n_jobs=-1,
+        scoring="neg_root_mean_squared_error", cv=cv, n_jobs=1,
     )
     grid.fit(X_train, y_train)
     grid_results = pd.DataFrame(grid.cv_results_["params"])
@@ -80,7 +80,7 @@ def run_tuning():
             "model__subsample": [0.7, 0.85, 1.0],
             "model__colsample_bytree": [0.6, 0.8, 1.0],
         },
-        n_iter=30, scoring="neg_root_mean_squared_error", cv=cv, random_state=RANDOM_STATE, n_jobs=-1,
+        n_iter=20, scoring="neg_root_mean_squared_error", cv=cv, random_state=RANDOM_STATE, n_jobs=1,
     )
     rand.fit(X_train, y_train)
     random_results = pd.DataFrame(rand.cv_results_["params"])
