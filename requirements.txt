@@ -9,4 +9,3 @@ xgboost
 shap
 tabpfn
 wandb
-tensorflow-cpu
