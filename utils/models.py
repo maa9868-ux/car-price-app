@@ -1,36 +1,37 @@
+import os
+
 import numpy as np
 import pandas as pd
 import streamlit as st
-import os
-try:
-    os.environ["HF_TOKEN"] = st.secrets["HF_TOKEN"]
-except Exception:
-    pass
-from sklearn.base import BaseEstimator, TransformerMixin
-from sklearn.compose import TransformedTargetRegressor
+from sklearn.base import BaseEstimator, RegressorMixin, TransformerMixin
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.model_selection import KFold, cross_validate
-from sklearn.neural_network import MLPRegressor
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
 from xgboost import XGBRegressor
 
 from utils.data import build_preprocessor, get_splits
 
 try:
+    os.environ["HF_TOKEN"] = st.secrets["HF_TOKEN"]
+except Exception:
+    pass
+
+try:
     from tabpfn import TabPFNRegressor
     TABPFN_OK = True
-except Exception:
+    TABPFN_IMPORT_ERROR = None
+except Exception as e:
     TABPFN_OK = False
+    TABPFN_IMPORT_ERROR = repr(e)
 
 RANDOM_STATE = 42
 N_FOLDS = 5
 
 
 class ToDense(TransformerMixin, BaseEstimator):
-    """Turn sparse one-hot output into a dense array (the DNN and TabPFN need dense input)."""
+    """Turn sparse one-hot output into a dense array (Keras and TabPFN need dense input)."""
 
     def fit(self, X, y=None):
         return self
@@ -39,20 +40,50 @@ class ToDense(TransformerMixin, BaseEstimator):
         return X.toarray() if hasattr(X, "toarray") else np.asarray(X)
 
 
-def make_dnn():
-    """Feed-forward neural network (multi-layer perceptron), lightweight (no TensorFlow)."""
-    net = MLPRegressor(
-        hidden_layer_sizes=(128, 64, 32),
-        activation="relu",
-        solver="adam",
-        alpha=1e-3,
-        learning_rate_init=1e-3,
-        max_iter=1000,
-        early_stopping=True,
-        n_iter_no_change=30,
-        random_state=RANDOM_STATE,
-    )
-    return TransformedTargetRegressor(regressor=net, transformer=StandardScaler())
+class KerasDNNRegressor(BaseEstimator, RegressorMixin):
+    """A Keras feed-forward network wrapped so it works inside a sklearn Pipeline.
+
+    The price is standardised before training and converted back afterwards,
+    because prices are in the tens of thousands and would make training unstable.
+    """
+
+    def __init__(self, epochs=200, batch_size=16, random_state=RANDOM_STATE):
+        self.epochs = epochs
+        self.batch_size = batch_size
+        self.random_state = random_state
+
+    def fit(self, X, y):
+        import tensorflow as tf
+
+        X = np.asarray(X, dtype="float32")
+        y = np.asarray(y, dtype="float32").reshape(-1, 1)
+        self.y_mean_, self.y_std_ = float(y.mean()), float(y.std())
+        y_scaled = (y - self.y_mean_) / self.y_std_
+
+        tf.keras.backend.clear_session()
+        tf.keras.utils.set_random_seed(self.random_state)
+        self.model_ = tf.keras.Sequential([
+            tf.keras.Input(shape=(X.shape[1],)),
+            tf.keras.layers.Dense(128, activation="relu"),
+            tf.keras.layers.Dropout(0.2),
+            tf.keras.layers.Dense(64, activation="relu"),
+            tf.keras.layers.Dense(32, activation="relu"),
+            tf.keras.layers.Dense(1),
+        ])
+        self.model_.compile(optimizer=tf.keras.optimizers.Adam(1e-3), loss="mse")
+        self.model_.fit(
+            X, y_scaled,
+            epochs=self.epochs,
+            batch_size=self.batch_size,
+            verbose=0,
+            callbacks=[tf.keras.callbacks.EarlyStopping(monitor="loss", patience=30, restore_best_weights=True)],
+        )
+        return self
+
+    def predict(self, X):
+        X = np.asarray(X, dtype="float32")
+        scaled = self.model_.predict(X, verbose=0).ravel()
+        return scaled * self.y_std_ + self.y_mean_
 
 
 def _pipe(model, X, dense=False):
@@ -71,7 +102,7 @@ def build_models(X):
         "XGBoost": _pipe(
             XGBRegressor(n_estimators=400, learning_rate=0.05, max_depth=3, random_state=RANDOM_STATE), X
         ),
-        "DNN": _pipe(make_dnn(), X, dense=True),
+        "DNN": _pipe(KerasDNNRegressor(), X, dense=True),
     }
     if TABPFN_OK:
         models["TabPFN"] = _pipe(TabPFNRegressor(random_state=RANDOM_STATE), X, dense=True)
@@ -80,6 +111,8 @@ def build_models(X):
 
 @st.cache_resource
 def train_models():
+    """Fit every model on the training split and score it on the test split.
+    Any model that fails to train is skipped, so the app still runs."""
     X_tr, X_te, y_tr, y_te = get_splits()
     results = {}
     for name, model in build_models(X_tr).items():
@@ -100,6 +133,7 @@ def train_models():
 
 @st.cache_data(show_spinner="Running 5-fold cross-validation...")
 def cv_metrics():
+    """5-fold CV on the training split only. Models that fail are left out."""
     X_tr, _, y_tr, _ = get_splits()
     kf = KFold(n_splits=N_FOLDS, shuffle=True, random_state=RANDOM_STATE)
     scoring = {"r2": "r2", "mae": "neg_mean_absolute_error", "rmse": "neg_root_mean_squared_error"}
