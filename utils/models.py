@@ -1,6 +1,11 @@
 import numpy as np
 import pandas as pd
 import streamlit as st
+import os
+try:
+    os.environ["HF_TOKEN"] = st.secrets["HF_TOKEN"]
+except Exception:
+    pass
 from sklearn.base import BaseEstimator, RegressorMixin, TransformerMixin
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression
@@ -14,7 +19,7 @@ from utils.data import build_preprocessor, get_splits
 try:
     from tabpfn import TabPFNRegressor
     TABPFN_OK = True
-except ImportError:  # app still runs without it; the page shows a warning
+except Exception:  # app still runs without it; the page shows a warning
     TABPFN_OK = False
 
 RANDOM_STATE = 42
@@ -102,11 +107,15 @@ def build_models(X):
 
 @st.cache_resource
 def train_models():
-    """Fit every model on the training split and score it on the test split."""
+    """Fit every model on the training split and score it on the test split.
+    Any model that fails to train is skipped, so the app still runs."""
     X_tr, X_te, y_tr, y_te = get_splits()
     results = {}
     for name, model in build_models(X_tr).items():
-        model.fit(X_tr, y_tr)
+        try:
+            model.fit(X_tr, y_tr)
+        except Exception:
+            continue
         p = model.predict(X_te)
         results[name] = {
             "model": model,
@@ -120,13 +129,16 @@ def train_models():
 
 @st.cache_data(show_spinner="Running 5-fold cross-validation...")
 def cv_metrics():
-    """5-fold CV on the training split only, so the test split stays untouched."""
+    """5-fold CV on the training split only. Models that fail are left out."""
     X_tr, _, y_tr, _ = get_splits()
     kf = KFold(n_splits=N_FOLDS, shuffle=True, random_state=RANDOM_STATE)
     scoring = {"r2": "r2", "mae": "neg_mean_absolute_error", "rmse": "neg_root_mean_squared_error"}
     rows = []
     for name, pipe in build_models(X_tr).items():
-        s = cross_validate(pipe, X_tr, y_tr, cv=kf, scoring=scoring)
+        try:
+            s = cross_validate(pipe, X_tr, y_tr, cv=kf, scoring=scoring)
+        except Exception:
+            continue
         rows.append({
             "Model": name,
             "R² (mean)": s["test_r2"].mean(),
