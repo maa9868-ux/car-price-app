@@ -16,6 +16,7 @@ from xgboost import XGBRegressor
 from utils.data import build_preprocessor, get_splits
 
 # TabPFN via the hosted cloud API (no local PyTorch needed).
+TABPFN_IMPORT_ERROR = None
 try:
     from tabpfn_client import TabPFNRegressor, set_access_token
     _token = None
@@ -28,8 +29,10 @@ try:
         TABPFN_OK = True
     else:
         TABPFN_OK = False
-except Exception:
+        TABPFN_IMPORT_ERROR = "No TABPFN_TOKEN found in Streamlit secrets."
+except Exception as e:
     TABPFN_OK = False
+    TABPFN_IMPORT_ERROR = f"{type(e).__name__}: {e}"
 
 RANDOM_STATE = 42
 N_FOLDS = 5
