@@ -3,7 +3,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from utils.models import TABPFN_OK, cv_metrics, train_models
+from utils.models import TABPFN_OK, TABPFN_IMPORT_ERROR, build_models, cv_metrics, train_models
 
 st.title("🤖 Prediction — 5 Models")
 st.markdown(
@@ -15,6 +15,17 @@ if not TABPFN_OK:
     st.warning("TabPFN is not installed, so it is missing from this comparison. Install it with `pip install tabpfn`.")
 
 results, (X_tr, X_te, y_tr, y_te) = train_models()
+
+# TEMPORARY DEBUG: shows why TabPFN is missing. Delete this block once TabPFN works.
+if "TabPFN" not in results:
+    st.error("TabPFN is missing from the results. Here is why:")
+    if not TABPFN_OK:
+        st.code(TABPFN_IMPORT_ERROR)
+    else:
+        try:
+            build_models(X_tr)["TabPFN"].fit(X_tr, y_tr)
+        except Exception as e:
+            st.exception(e)
 
 # ------------------------------------------------------------------ 1. Model selector
 st.subheader("1️⃣ Choose a model")
